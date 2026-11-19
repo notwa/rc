@@ -1,22 +1,22 @@
 #!/usr/bin/env dash
-# compat: +ash +bash +dash +zsh
+# compat: +ash +bash +dash +ksh +mksh +net +oksh +osh +posh +yash +zsh
+# works with busybox awk.
 
-# works with busybox ash.
+slitt__check() {
+    while [ $# != 0 ]; do
+        [ "$1" -ge 0 ] 2>/dev/null ||
+        { printf '%s: not a nonnegative integer: %s\n' slitt "$1"; return 1; }
+        shift
+    done
+}
 
 slitt() { ### @-
     ### view specific columns of text.
     ### this version of `slit` uses tabs for its field separators.
-    [ $# -gt 0 ] \
-     || { printf '%s: too few arguments\n' "$0" >&2; return 1; }
-    local arg=
-    for arg; do
-        [ "$arg" -ge 0 ] 2>/dev/null \
-         || { printf '%s: not a nonnegative integer: %s\n' "$0" "$arg"; return 1; };
-    done
-    awk 'BEGIN { FS="\t"; OFS="\t" }'\ "{ print $(printf ',$%s' $@ | cut -b2-) }"
-
-    # via: https://github.com/sorin-ionescu/prezto/
-    #awk "BEGIN { FS=\"\\t\"; OFS=\"\\t\" } { print ${(j:,:):-\$${^@}} }"
+    [ $# != 0 ] || { printf '%s: too few arguments\n' slitt >&2; return 1; }
+    slitt__check "$@" || return
+    set -- "$(printf ',$%s' "$@")"
+    awk 'BEGIN { FS="\t"; OFS="\t" }'\ "{ print ${1#,} }"
 }
 
 ${preload+:} slitt "$@"

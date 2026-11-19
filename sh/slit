@@ -1,21 +1,21 @@
 #!/usr/bin/env dash
-# compat: +ash +bash +dash +zsh
+# compat: +ash +bash +dash +ksh +mksh +net +oksh +osh +posh +yash +zsh
+# works with busybox awk.
 
-# works with busybox ash.
+slit__check() {
+    while [ $# != 0 ]; do
+        [ "$1" -ge 0 ] 2>/dev/null ||
+        { printf '%s: not a nonnegative integer: %s\n' slit "$1"; return 1; }
+        shift
+    done
+}
 
 slit() { ### @-
     ### view specific columns of text.
-    [ $# -gt 0 ] \
-     || { printf '%s: too few arguments\n' "$0" >&2; return 1; }
-    local arg=
-    for arg; do
-        [ "$arg" -ge 0 ] 2>/dev/null \
-         || { printf '%s: not a nonnegative integer: %s\n' "$0" "$arg"; return 1; };
-    done
-    awk "{ print $(printf ',$%s' $@ | cut -b2-) }"
-
-    # via: https://github.com/sorin-ionescu/prezto/
-    #awk "{ print ${(j:,:):-\$${^@}} }"
+    [ $# != 0 ] || { printf '%s: too few arguments\n' slit >&2; return 1; }
+    slit__check "$@" || return
+    set -- "$(printf ',$%s' "$@")"
+    awk "{ print ${1#,} }"
 }
 
 ${preload+:} slit "$@"

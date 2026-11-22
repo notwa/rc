@@ -1,0 +1,363 @@
+#!/usr/bin/env sh
+# compat: +ash +bash +dash +ksh +mksh +net +oksh +osh +posh +yash +zsh
+
+entrypoint() {
+    depends optional mkdirt httpssl
+    execute __acquire "$@"
+}
+
+__acquire_parse_args() {
+    out= dest= from=direct repo= stash= commit= verify= location= env=
+    # TODO: rename dest to target? to match cp and mv which use `-t`.
+
+    stash=${ACQUIRE_STASH-}
+
+    for arg; do
+        lhs=${arg%%=*} rhs=${arg#*=}
+
+        if ! [ "${rhs}" ] && [ "$lhs" = "$arg" ]; then
+            warn "ignoring bare argument: $arg"
+            continue
+        fi
+
+        check=${lhs#*[!0-9A-Z_a-z]}
+        if [ ${#lhs} != ${#check} ]; then
+            warn "ignoring invalid key: $lhs"
+            warn "it became invalid at: ${lhs#"${lhs%?"$check"}"}"
+            continue
+        fi
+
+        case $lhs in
+        (out) out=$rhs;;
+        (dest) dest=$rhs;;
+        (from) from=$rhs;;
+        (repo) repo=$rhs;;
+        (stash) stash=$rhs;;
+        (commit) commit=$rhs;;
+        (verify) verify=$rhs;;
+        (location) location=$rhs;;
+        (env)
+            temp=${rhs%%[!A-Za-z0-9_]*}
+            if [ "${temp#[0-9]}" != "$rhs" ]; then
+                warn "ignoring invalid env: $rhs"
+            else
+                env=$temp
+            fi
+        ;;
+        (*) warn "ignoring unknown key: $lhs";;
+        esac
+    done
+    unset temp
+}
+
+__acquire_handle_remote() {
+    remote_url= archive=
+
+    case $from in
+    (direct)
+        missing key location "$location"
+        missing key verify "$verify"
+        useless key repo "$repo"
+        useless key commit "$commit"
+        [ "$ok" = 1 ] || exit 64
+        remote_url=$location
+        if ! [ "$out" ]; then
+            out=${remote_url##*/}
+            out=${out%%\?*}
+            out=${out%%#*}
+            [ "$out" ] || die "unusual location, must specify out=..."
+        fi
+    ;;
+
+    (codeberg|github|sourcehut)
+        missing key repo "$repo"
+        missing key commit "$commit"
+        missing key verify "$verify"
+        useless key location "$location"
+        [ "$ok" = 1 ] || exit 64
+        case $repo in (*[!/0-9A-Z_a-z-]*)
+            die "repo contains invalid characters: $repo"
+        esac
+        username=${repo%%/*} project=${repo##*/}
+        if [ "$username/$project" != "$repo" ]; then
+            warn "invalid value for key: repo=$repo"
+            die "expected format: repo=username/project"
+        fi
+        remote=$commit.tar.gz
+        archive="$username!$project-$remote" # quoted for '!'
+        pathy=$repo/archive/$remote
+        case "$from" in # alphabetical order
+        (codeberg)  remote_url="https://codeberg.org/$pathy" ;;
+        (github)    remote_url="https://github.com/$pathy" ;;
+        (sourcehut) remote_url="https://git.sr.ht/~$pathy" ;;
+        esac
+        [ "$dest" ] || dest=${repo##*/}
+        unset pathy project remote username
+    ;;
+
+    (*) die "unknown value specified for \"from\": $from"
+    esac
+}
+
+__acquire_handle_verify() {
+    sha256=
+    case $verify in
+    (sha256:SKIP) die "you can't do that: verify=$verify";; # temporary message
+    (sha256:*) sha256=${verify#sha256:};;
+    # TODO: support verify=rsa:sha256: with some arg for passing the public key.
+    (SKIP);; # NOTE: i might rename this option later to make it more alarming.
+    (*) die "unsupported verify type: ${verify%%:*}"
+    esac
+}
+
+__acquire_handle_target() {
+    if [ "$from" = direct ]; then
+        missing variable out "$out"
+        poke "$out"
+    else
+        missing variable dest "$dest"
+        case $dest in (/*);; (*) dest=$PWD/$dest; esac
+        [ -d "$dest" ] || mkdir -- "$dest" || ok=0
+    fi
+    missing variable remote_url "$remote_url"
+    missing variable verify "$verify"
+}
+
+__acquire_httpssl() (
+    : "${1:?}" "${2:?}"
+    cd -- "${work:?}" &&
+    REDIRECTS=5 httpssl "$2" &&
+    rm .http-request .http-response &&
+    mv .http-body "$1"
+)
+
+__acquire_pick_downloader() {
+    if   handy curl
+    then download() { curl -sSfLgm"$TIMEOUT" -o "$@" ;}
+    elif handy wget
+    then download() { wget -qt1 -T"$TIMEOUT" -O "$@" ;}
+    elif handy openssl
+    then download() { __acquire_httpssl "$@"; }
+    elif handy ftp
+    then download() { timeout "$TIMEOUT" ftp -o "$@" ;}
+    else die "missing curl, wget, ftp"
+    fi
+}
+
+__acquire_pick_hasher() {
+    if handy sha256sum
+    then hasher() { sha256sum -- "$@"; }
+    elif handy sha256
+    then hasher() { sha256 -n -- "$@"; }
+    elif handy openssl
+    then hasher() { openssl sha256 -r -- "$@"; }
+    else die "missing sha256sum, sha256, openssl"
+    fi
+
+    hashit() {
+        hasher "${1:?}" >|"$work/.sha256" || return
+        read -r hashed _ <"$work/.sha256" || true
+        [ ${#hashed} = 64 ]
+    }
+
+    checkit() {
+        hashit "${1:?}" && [ "${hashed:?}" = "${2:?}" ]
+    }
+}
+
+__acquire_check_stash() {
+    stashed= link=
+    [ "$stash" ] && [ "$sha256" ] || return 0
+    mkdirs "$stash" || die "failed to create stash directory"
+
+    # example: ~/.cache/acquire/links/myfile => ~/.cache/acquire/sha256/deadbeef...
+    mkdirs "$stash/sha256" "$stash/links" || die "failed to create stash subdirectories"
+    stashed=$stash/sha256/$sha256
+    link=$stash/links/${out##*/}
+
+    [ -f "$stashed" ] || return 0
+    checkit "$stashed" "$sha256" && return
+    inform "removing $stashed"
+    rm -- "$stashed" || die "failed to remove invalid stashed file"
+}
+
+__acquire_update_stash() {
+    if ! [ -e "$stashed" ]; then
+        cp -p -- "$work/incoming" "$stashed" ||
+        die "failed to stash ${out##*/}"
+    fi
+    if [ -d /C ]; then # use hardlinks on Windows, can be expanded to other OSes
+        if [ -e "$link" ]; then
+            rm -- "$link" || die "failed to remove old link"
+        fi
+        ln -- "$stashed" "$link"
+    else # use symlinks on other platforms
+        if [ -e "$link" ]; then
+            [ -h "$link" ] || die "link is not symbolic"
+            rm -- "$link" || die "failed to remove old link"
+        fi
+        ln -s -- "../${stashed#"${stash%/}"/}" "$link"
+    fi
+}
+
+__acquire_verify_hash() {
+    # this is: printf '' | sha256sum -
+    sha256empty=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+
+    if [ "$verify" = SKIP ]; then
+        [ -f "$work/incoming" ] && [ -s "$work/incoming" ] ||
+        die "downloaded an empty file"
+    elif ! checkit "$out" "$sha256" >/dev/null 2>&1; then
+        if checkit "$work/incoming" "$sha256"; then
+            return
+        else
+            x=$?
+            if [ "$hashed" = "$sha256empty" ]; then
+                warn "received an empty file"
+            else
+                warn "expected file hash: $sha256"
+                warn "received file hash: $hashed"
+            fi
+            exit "$x"
+        fi
+    fi
+}
+
+__acquire_extract_archive() {
+    mkdir -- "$work/contents" &&
+    tar zxf "$out" -C "$work/contents" ||
+    die "failed to extract archive"
+
+    >"$work/.files" find "$work/contents" -mindepth 1 -maxdepth 1 ||
+    die "failed to find files"
+
+    f=0 d=0 file=
+    while read -r file; do
+        [ -d "$file" ] && : $((d+=1))
+        [ -e "$file" ] && : $((f+=1))
+    done <"$work/.files" || die "failed to read file list"
+
+    if [ "$f" = 1 ] && [ "$d" = 1 ]; then
+        read -r file <"$work/.files" &&
+        #cd -- "${file:?}"
+        tar -cf - -C "${file:?}" . | tar -xpf - -C "${dest:?}"
+    else
+        #cd "$work/contents"
+        tar -cf - -C "$work/contents" . | tar -xpf - -C "${dest:?}"
+    fi || die "failed to move files"
+
+    # another option:
+    #find . -type d -exec mkdir -p -- "$dest/{}" \; \
+    #           -or -exec mv --  "{}" "$dest/{}" \;
+    # rsync would work as well.
+}
+
+__acquire() { ### @acquire
+    ### a file downloader and checksummer that ought to work anywhere.
+    unset CDPATH IFS || return
+    : "${TIMEOUT:=45}"
+    ok=1
+    __acquire_gizmos # defines boring utility functions
+
+    __acquire_parse_args "$@"
+    [ "$from" ] || die "missing a required key: from"
+    [ "$out" ] && [ "$dest" ] && die "out and dest are incompatible"
+
+    if [ "$env" ]; then
+        eval "verify=sha256:\${${env}_SHA256:?}"
+        eval "commit=\${${env}_COMMIT:?}"
+    fi
+
+    __acquire_handle_remote # sets $remote_url and $archive
+    __acquire_handle_verify # sets $sha256
+    __acquire_handle_target # creates a file or directory
+    [ "$ok" = 1 ] || exit 64
+
+    mkdirt work=acquire
+    [ -d "$work" ] && [ -O "$work" ] || die "failed to create temporary directory"
+    trap '[ -d "$work" ] && rm -r -- "$work"' EXIT
+
+    [ "$archive" ] && out=$work/$archive # this should always be an absolute path
+
+    __acquire_pick_downloader # TODO: add client=... override.
+    __acquire_pick_hasher
+
+    __acquire_check_stash # sets $stashed and $link
+
+    if [ -f "$stashed" ]; then
+        inform "copying $stashed"
+        cp -p -- "$stashed" "$work/incoming"
+    else
+        inform "downloading ${out##*/}"
+        download "$work/incoming" "$remote_url" ||
+        die "failed to download $remote_url"
+    fi
+
+    __acquire_verify_hash
+
+    [ "$stash" ] &&
+    __acquire_update_stash
+
+    mv "$work/incoming" "$out" || die "failed to rename file"
+
+    [ "$archive" ] &&
+    __acquire_extract_archive
+
+    true
+}
+
+__acquire_gizmos() {
+    warn() {
+        if [ -t 2 ]
+        then printf >&2 '\033[1macquire:\033[m %s\n' "$*"
+        else printf >&2 'acquire: %s\n' "$*"
+        fi
+    }
+
+    inform() {
+        if optional VERBOSE no quiet; then
+            warn "$@"
+        fi
+    }
+
+    die() {
+        warn "$@"
+        exit 64
+    }
+
+    missing() {
+        [ "$3" ] || { warn "missing a required $1: $2"; ok=0; }
+    }
+
+    useless() {
+        ! [ "$3" ] || warn "ignoring extraneous $1: $2"
+    }
+
+    poke() { # like `touch` but more cautious
+        for fn; do
+            case $fn in
+            (.|..) false;;
+            (*[!\ -~]*) false;;
+            (*[\":\<\>?\\\|]*) false;;
+            (?*) true;;
+            (*) false;;
+            esac && >>"$fn" </dev/null ||
+            { warn "invalid file path: $fn"; ok=0; }
+        done
+    }
+
+    handy() {
+        command -v "$@" >/dev/null 2>&1
+    }
+
+    mkdirs() {
+        x=0
+        for path; do
+            [ -d "$path" ] || mkdir -- "$path" || x=$?
+        done
+        return "$x"
+    }
+}
+
+acquire() (__acquire "$@")
+${preload+:} . "${SH:=$HOME/sh}/bootstrap"

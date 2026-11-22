@@ -47,7 +47,7 @@ refer to the [compatibility table](#compatibility-table) for specifics.
 
 ## shell functions
 
-### [acquire](/sh/acquire#L255)
+### [acquire](/sh/acquire#L263)
 
 a file downloader and checksummer that ought to work anywhere.
 

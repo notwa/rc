@@ -48,7 +48,7 @@ else run() { /usr/bin/env sh "$@"; }
 fi
 
 unset ACQUIRE_STASH
-run ./sh/acquire from=direct location=https://eaguru.guru/t/dummy out=dummy \
+run sh/acquire from=direct location=https://eaguru.guru/t/dummy out=dummy \
 verify=sha256:1b577383bcfb9f191c785497f4ac34a8fb546807bd1094ef65d0ce9a5a63423e ||
 die 'failed to download and validate dummy file'
 

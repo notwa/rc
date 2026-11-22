@@ -11,6 +11,10 @@ warn() {
     printf >&2 %s\\n "$*"
 }
 
+handy() {
+    command -v "$@" >/dev/null 2>&1
+}
+
 do_clean() { true; }
 
 clean() {
@@ -26,7 +30,7 @@ die() {
 
 # sometimes also: openssl sha256sum sha256 timeout
 for prog in awk cp date find ln mkdir mktemp mv rm rmdir sh sort tar; do
-    command -v "$prog" >&- 2>&- || warn "missing program: $prog"
+    handy "$prog" || warn "missing program: $prog"
 done
 
 ! [ -d .git ] || die "you don't need this script when you have .git!"
@@ -77,9 +81,9 @@ do_clean() { rm -r _new _new_$$; }
 rmdir _new_$$ || die
 
 discover() {
-    if command -v sha256sum
+    if handy sha256sum
     then find "$1" "_new/$1" -type f -exec sha256sum -- {} +
-    elif command -v sha256
+    elif handy sha256
     then find "$1" "_new/$1" -type f -exec sha256 -n -- {} +
     else die 'failed to find a program for producing sha256 hashes'
     fi

@@ -11,11 +11,16 @@ conflagrate() {
     local s=$'\033\133' e=m # CSI and SGR
     local reset=$s$e curse=$s$'?25h' # reset color, show cursor (DECTCEM)
 
+    # do nothing by default.
+    precmd_title() { :; }
+    precmd_where() { :; }
+    precmd_functions=(precmd_title precmd_where)
+
     local t="${TERM%%-*}"
-    precmd() {}
+    t="${(L)t}" # lowercase
     if [ "$t" = xterm ] || [ "$t" = screen ] || [ "$t" = tmux ]; then
         # set window title
-        precmd() { print -Pn "\e]2;%M: %~\a"; }
+        precmd_title() { print -Pn '\e]2;%M: %~\a'; }
     elif [ "$t" = alacritty ]; then
         # Alacritty-v0.17.0-portable.exe -t "MinGW x64" -e "usr/bin/env" PATH="/usr/local/sbin:/usr/local/bin:/usr/bin" MSYSTEM=MINGW64 TERM=alacritty shelly
         chset= # displays as U+263C for some reason
@@ -27,6 +32,32 @@ conflagrate() {
         PROMPT="%# "
         return
     fi
+
+    case $t in (alacritty|xterm|screen|tmux)
+        precmd_where() {
+            local x=$? you= dir=
+            print -Pv x -f %-2s "$x"
+            print -Pv you -f %15s@%-19s '╡%n' '%M╞' # this puts @ on the 24th column
+            [ "$PWD" = / ] && dir=/ || print -Pv dir '%d/'
+            if [ ${#dir} -gt 32 ]; then
+                print -Pv dir '%~/'             && [ ${#dir} -gt 32 ] &&
+                print -Pv dir '%-2~/**/%2//'    && [ ${#dir} -gt 32 ] &&
+                print -Pv dir '%-1~/**/%2//'    && [ ${#dir} -gt 32 ] &&
+                print -Pv dir '%-2~/**/%1//'    && [ ${#dir} -gt 32 ] &&
+                print -Pv dir '%-1~/**/%1//'    && [ ${#dir} -gt 32 ] &&
+                print -Pv dir '%1//'            && [ ${#dir} -gt 32 ] &&
+                dir="…*${dir[-32,-1]}" || dir=" ${dir[-32,-1]} "
+                print -v sep -f %$((34-${#dir}))s ''
+                dir="${sep// /─}$dir"
+            else
+                print -v sep -f %$((32-${#dir}))s ''
+                dir=" $dir ${sep// /─}"
+            fi
+
+            print -f '\e[48;5;236;38;5;246m╠─ %3.3s ─%s─%s─╣\e[m\n' \
+            "$x" "${you// /═}" "$dir"
+        }
+    esac
 
     PROMPT="%{$chset$curse$reset$s%(?.${okay:-42}.${fail:-41});${fg:-97}$e%}%#%{$reset%} "
 }

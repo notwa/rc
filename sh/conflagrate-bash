@@ -26,4 +26,63 @@ conflagrate() {
     PROMPT_COMMAND="[ \$? = 0 ] && PS1=\$'$ret_okay' || PS1=\$'$ret_fail'"
 }
 
+conflagrate() {
+    # bash unequivocally writes its prompts to stderr. we do the same.
+
+    precmd_reset() {
+        printf >&2 '\033[m\033(B\017\033[?25h'
+    }
+
+    precmd_align() {
+        if [ "${COLUMNS:-0}" -gt 1 ] 2>/dev/null; then
+            printf >&2 '\033[1;7m%%\033[m%-'$((COLUMNS-1))'s\r' ''
+        fi
+    }
+
+    precmd_title() {
+        case $TERM in
+        (xterm*|screen*|tmux*) local title='\H: \w';;
+        (*) return
+        esac
+        printf >&2 '\033]2;%s\a' "${title@P}"
+    }
+
+    precmd_where() {
+        local x=$? you= n='\u' M='\H' d='\w'
+        [ "${COLUMNS:-0}" -ge 80 ] 2>/dev/null || return 0
+
+        printf -v x '%-2s' "$x"
+        # this should put the @ on the 24th column:
+        printf -v you '%15s@%-19s' "<${n@P}" "${M@P}>"
+
+        dir=${PWD%/}/
+        if [ ${#dir} -gt 32 ]; then
+            printf -v dir '%s/' "${d@P}"
+            if [ ${#dir} -gt 32 ]
+            then shorten_path "$dir" 32 && dir=" $REPLY " || dir="…*${REPLY: -32}"
+            else dir=" $dir "
+            fi
+            printf -v sep "%$((34-${#dir}))s" ''
+            dir="${sep// /─}$dir"
+        else
+            printf -v sep "%$((32-${#dir}))s" ''
+            dir=" $dir ${sep// /─}"
+        fi
+
+        you=${you//</╡}
+        you=${you//>/╞}
+        printf >&2 '\033[48;5;236;38;5;246m╠─ %3.3s ─%s─%s─╣\033[m\n' \
+        "$x" "${you// /═}" "$dir"
+    }
+
+    unset PROMPT_DIRTRIM # just use whatever is the default
+    PROMPT_COMMAND=(precmd_reset precmd_align precmd_title precmd_where)
+
+    case ${TERM,,} in
+    (xterm*|screen*|tmux*)
+        PS1='\[\e[0;$(($??'${fail:-41}:${okay:-42}'));97m\]\$\[\e[m\] ';;
+    (*) PS1='\[\e[0;1;$(($??31:32));7m\]\$\[\e[m\] '
+    esac
+}
+
 ${preload+:} conflagrate "$@"

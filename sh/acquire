@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# compat: +ash +bash +dash +ksh +mksh +net +oksh +osh +posh +yash +zsh
+# compat: +ash +bash +dash +ksh +mksh +net +oksh +osh -posh +yash +zsh
 
 entrypoint() {
     depends optional mkdirt httpssl

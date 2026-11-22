@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# FAKE_COMPAT
+# compat: +ash +bash +dash +ksh +mksh +net +oksh +osh -posh +yash +zsh
 
 entrypoint() {
     depends checkweb

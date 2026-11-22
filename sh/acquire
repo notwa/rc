@@ -311,7 +311,7 @@ __acquire() { ### @acquire
     [ "$archive" ] &&
     __acquire_extract_archive
 
-    true
+    return 0
 }
 
 __acquire_gizmos() {

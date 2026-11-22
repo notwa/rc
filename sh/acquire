@@ -131,15 +131,23 @@ __acquire_httpssl() (
     mv .http-body "$1"
 )
 
+__acquire_depreciate_apparmor() {
+    # apparmor can prevent writing to /dev/shm. that doesn't help anyone.
+    cp /usr/bin/curl notcurl || die "your distribution is beyond support"
+    download() { ./notcurl -sSfLgm"$TIMEOUT" -o "$@"; }
+}
+
 __acquire_pick_downloader() {
-    if   handy curl
-    then download() { curl -sSfLgm"$TIMEOUT" -o "$@" ;}
+    if [ -f /etc/apparmor.d/curl ] && handy curl
+    then __acquire_depreciate_apparmor
+    elif handy curl
+    then download() { curl -sSfLgm"$TIMEOUT" -o "$@"; }
     elif handy wget
-    then download() { wget -qt1 -T"$TIMEOUT" -O "$@" ;}
+    then download() { wget -qt1 -T"$TIMEOUT" -O "$@"; }
     elif handy openssl
     then download() { __acquire_httpssl "$@"; }
     elif handy ftp
-    then download() { timeout "$TIMEOUT" ftp -o "$@" ;}
+    then download() { timeout "$TIMEOUT" ftp -o "$@"; }
     else die "missing curl, wget, ftp"
     fi
 }

@@ -24,6 +24,11 @@ die() {
     exit 1
 }
 
+# sometimes also: openssl sha256sum sha256 timeout
+for prog in awk cp date find ln mkdir mktemp mv rm rmdir sh sort tar; do
+    command -v "$prog" >&- 2>&- || warn "missing program: $prog"
+done
+
 ! [ -d .git ] || die "you don't need this script when you have .git!"
 ! [ -e _new ] || die '"_new" already exists, please remove it before updating'
 [ -e sh/acquire ] || die 'sh/acquire is missing'

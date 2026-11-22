@@ -352,8 +352,8 @@ __acquire_gizmos() {
 
     mkdirs() {
         x=0
-        for path; do
-            [ -d "$path" ] || mkdir -- "$path" || x=$?
+        for d; do
+            [ -d "$d" ] || mkdir -- "$d" || x=$?
         done
         return "$x"
     }

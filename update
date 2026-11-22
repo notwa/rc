@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
-set -Cefu && unset CDPATH &&
-here="$(readlink -f -- "$0")" && here="${here%/*}" && cd -- "$here" || exit
+set -Cefu && unset IFS CDPATH && # this also filters out old incompatible shells
+here=$(cd -- "${0%/*}/" && pwd -P) && cd -- "$here" || exit
 #remote="https://github.com/notwa/rc/archive/master.tar.gz"
 remote="https://git.eaguru.guru/notwa/rc/archive/master.tar.gz"
 
@@ -26,48 +26,28 @@ die() {
 
 ! [ -d .git ] || die "you don't need this script when you have .git!"
 ! [ -e _new ] || die '"_new" already exists, please remove it before updating'
+[ -e sh/acquire ] || die 'sh/acquire is missing'
 
-backup="backup-$(exec date +%s)" || die 'failed to determine date'
-
-if ! [ -e sh/obtain ]; then
-    url=https://git.eaguru.guru/notwa/rc/raw/branch/master/sh/obtain
-    if   curl 2>&-; [ $? = 2 ]; then acquire() { curl -fsS -m45 -o- "$*"; }
-    elif wget 2>&-; [ $? = 1 ]; then acquire() { wget -qt1 -T45 -O- "$*"; }
-    else die '"sh/obtain" missing, curl and wget missing as well'
-    fi
-    mkdir -p sh || die 'failed to create "sh" directory'
-    acquire "$url" > sh/obtain && chmod +x sh/obtain ||
-    die 'failed to acquire "sh/obtain"'
-fi
-
-dummy() { :; }
-preload=dummy
-(. sh/obtain) || die 'failed to import "sh/obtain"'
-. sh/obtain || exit
-
-__obtain_prep
+backup=backup-$(exec date +%s) || die 'failed to determine date'
 
 do_clean() { rm dummy; }
 
-if ! __obtain_url https://eaguru.guru/t/dummy > dummy; then
-    __obtain_bootstrap || die
-    __obtain_url https://eaguru.guru/t/dummy > dummy || die
+# attempt to use the same shell for all scripts.
+if [ -x /proc/$$/exe ]
+then run() { /proc/$$/exe "$@"; }
+else run() { /usr/bin/env sh "$@"; }
 fi
 
-do_clean() { rm dummy dummy.sha256sum; }
-
-printf >dummy.sha256sum '%s *%s\n' \
-1b577383bcfb9f191c785497f4ac34a8fb546807bd1094ef65d0ce9a5a63423e dummy ||
-die 'failed to write file'
-
-sha256sum -c dummy.sha256sum >/dev/null ||
-die 'failed to validate dummy file'
+unset ACQUIRE_STASH
+run ./sh/acquire from=direct location=https://eaguru.guru/t/dummy out=dummy \
+verify=sha256:1b577383bcfb9f191c785497f4ac34a8fb546807bd1094ef65d0ce9a5a63423e ||
+die 'failed to download and validate dummy file'
 
 clean
 
 do_clean() { rm update.tar.gz; }
 
-__obtain_url "$remote" > update.tar.gz ||
+run sh/acquire from=direct location="$remote" out=update.tar.gz verify=SKIP ||
 die 'failed to download new version'
 
 do_clean() { rm -r update.tar.gz _new_$$; }
@@ -92,13 +72,19 @@ do_clean() { rm -r _new _new_$$; }
 rmdir _new_$$ || die
 
 discover() {
-    find "$1" "_new/$1" -type f -exec sha256sum -- {} +
+    if command -v sha256sum
+    then find "$1" "_new/$1" -type f -exec sha256sum -- {} +
+    elif command -v sha256
+    then find "$1" "_new/$1" -type f -exec sha256 -n -- {} +
+    else die 'failed to find a program for producing sha256 hashes'
+    fi
 }
 
 different() {
     awk '
 {
-    k = substr($0, 67)
+    k = substr($0, 65)
+    sub("^ [ *]?", "", k)
     sub("^_new/", "", k)
     if (a[k]) {
         if (a[k] != $1) print k

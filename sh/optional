@@ -1,0 +1,54 @@
+#!/usr/bin/env sh
+# compat: +ash +bash +dash +ksh +mksh +net +oksh +osh +posh +yash +zsh
+
+__optional_yesno() { # a la NetBSD. note that systemd also accepts y/n and t/f.
+    case ${1-} in
+    # case insensitive: 1, yes, true, on.
+    (1|[Yy][Ee][Ss]|[Tt][Rr][Uu][Ee]|[Oo][Nn]) return 0;;
+    # case insensitive: 0, no, false, off.
+    (0|[Nn][Oo]|[Ff][Aa][Ll][Ss][Ee]|[Oo][Ff][Ff]) return 1;;
+    (*) return 2;;
+    esac
+}
+
+__optional() {
+    __optional_yesno "${1-}"
+    case $? in
+    (0) return 0;;
+    (1) return 1;;
+    (2) ! [ "$1" ] && [ "$2" ] || return 2
+        __optional_yesno "${2-}"
+        case $? in
+        (0) return 0;;
+        (1) return 1;;
+        esac
+    esac
+    return 3
+}
+
+optional() {
+    case ${3-die} in # tip: ignore acts like true, quiet acts like false
+    (ignore) __optional_die() { return 0; };;
+    (quiet) __optional_die() { return 64; };;
+    (warn) __optional_die() { printf >&2 '%s\n' "$*"; return 64; };;
+    (die) __optional_die() { printf >&2 '%s\n' "$*"; exit 64; };;
+    (*) printf >&2 '%s\n' \
+        "optional: mode must be one of: ignore, quiet, warn, or die"
+        return 64;;
+    esac
+
+    # dereference $1 and copy the original $1 to $3:
+    eval "set -- \"${1+$}{${1-}-}\" \"\${2-}\" \"\${1-}\""
+
+    __optional "$1" "$2"
+    case $? in
+    (0) return 0;;
+    (1) return 1;;
+    (2) [ "$3" ] && __optional_die \
+        "\$$3: must be yes or no, not ${1:+\"}${1:-[empty]}${1:+\"}"
+        return;;
+    esac
+    __optional_die "optional: usage: {variable-name} [{default} [{mode}]]"
+}
+
+${preload+:} optional "$@"

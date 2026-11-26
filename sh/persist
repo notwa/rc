@@ -215,14 +215,15 @@ persist__save() {
             # NOTE: no support for unsetting variables yet.
             #       unsetting just creates an empty string.
             #       also, if \$$__key is unset, it is treated as empty.
-            if eval "[ \"\$$__alias\" != \"\${$__key-}\" ]"; then
-                eval "__value=\$$__alias"
+            if eval "[ \"\${$__alias-}\" != \"\${$__key-}\" ]"; then
+                eval "__value=\${$__alias-}"
                 eval "$__key=\$__value"
                 set -- "$@" "$__variable=$__value"
             fi
         done
         if [ $# != 1 ] && [ ${PERSIST_AT:++} ]; then
             # TODO: detect potential write failure here:
+            # FIXME: zsh will not create a new file with `set -C` enabled.
             printf %s\\n "$@" >>"$PERSIST_AT/$__namespace"
         fi
     done
@@ -249,7 +250,8 @@ persist() {
     __alias= __boot= __key= __line= __namespace= __no= __pair= __pairs= \
     __proc= __timestamp= __value= __variable=
 
-    __ifs=$IFS IFS=' '
+    [ ${IFS++} ] && OIFS=$IFS || unset OIFS
+    IFS=' '
 
     case $- in
     (*C*)
@@ -262,7 +264,7 @@ persist() {
         set +C -- $?
     esac
 
-    IFS=$__ifs
+    [ ${OIFS++} ] && IFS=$OIFS || unset IFS
     unset __alias __boot __ifs __key __line __namespace __no __pair __pairs \
     __proc __timestamp __value __variable
     return $1

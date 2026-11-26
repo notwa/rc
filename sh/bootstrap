@@ -61,9 +61,11 @@ execute() {
     # checking this instead of a null string should prevent most infinite loops:
     until [ "${__dependencies%:}" = "$__dependencies" ]; do
         entrypoint() { :; } # not every dependency defines an entrypoint
-        if __mark "${__dependencies%%:*}"; then
+        if ! __valid_identifier "${__dependencies%%:*}"; then
+            __entrypoint_error="invalid dependency name: ${__dependencies%%:*}"
+        elif __mark "${__dependencies%%:*}"; then
             #printf >&2 %s\\n "loading dependency: ${__dependencies%%:*}"
-            . "${HOME:?}/sh/${__dependencies%%:*}"
+            . "${HOME:?}/sh/${__dependencies%%:*}" || exit 2
             entrypoint
         fi
         __dependencies=${__dependencies#*:}

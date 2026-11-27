@@ -27,7 +27,21 @@ __optional() {
 }
 
 optional() {
-    case ${3-die} in # tip: ignore acts like true, quiet acts like false
+    # examples:
+    # * `optional butts`
+    # * `optional OnByDefault yes`
+    # * `optional VERBOSE no quiet`
+    # * `optional QUIET yes ignore`
+
+    case ${1--} in
+    ([!A-Za-z_]*|*[!A-Za-z0-9_]*)
+        printf >&2 '%s\n' \
+        "optional: first argument must be a valid identifier"
+        return 64;;
+    esac
+
+    # how to handle errors: (tip: ignore acts like true, quiet acts like false)
+    case ${3-die} in
     (ignore) __optional_die() { return 0; };;
     (quiet) __optional_die() { return 64; };;
     (warn) __optional_die() { printf >&2 '%s\n' "$*"; return 64; };;
@@ -38,7 +52,7 @@ optional() {
     esac
 
     # dereference $1 and copy the original $1 to $3:
-    eval "set -- \"${1+$}{${1-}-}\" \"\${2-}\" \"\${1-}\""
+    eval "set -- \"\${$1-}\" \"\${2-}\" \"\${1-}\""
 
     __optional "$1" "$2"
     case $? in
@@ -48,7 +62,10 @@ optional() {
         "\$$3: must be yes or no, not ${1:+\"}${1:-[empty]}${1:+\"}"
         return;;
     esac
-    __optional_die "optional: usage: {variable-name} [{default} [{mode}]]"
+
+    printf >&2 '%s\n' \
+    "optional: usage: {variable-name} [yes|no] [die|warn|quiet|ignore]"
+    return 64
 }
 
 ${preload+:} optional "$@"

@@ -1,41 +1,46 @@
 #!/usr/bin/env sh
-# compat: +ash +bash +dash +hush -ksh +mksh +oksh +osh +posh +yash +zsh YES_BB_AWK
-
-# probably not compatible with busybox ps because its column 2 isn't PID.
+# compat: +ash +bash +dash +ksh +mksh +net +oksh +osh +posh +yash +zsh
 
 running() { ### @- WIP
-    local cmd=0 pid=0 col=
-    local usage='usage: running {cmd|pid} ...'
-    [ $# -gt 0 ] || { printf '%s\n' "$usage" >&2; return 2; }
-    for col; do
-        case "$col" in
-        (cmd) cmd=1;;
-        (pid) pid=1;;
-        (*) printf '%s\n' "$usage" >&2; return 2;;
-        esac
+    [ ${ZSH_VERSION++} ] && setopt LOCAL_OPTIONS NO_BAD_PATTERN GLOB_SUBST
+
+    if [ $# != 1 ]; then
+        printf >&2 '%s: %s\n' running "expected exactly one argument"
+        return 64
+    fi
+
+    if ! [ -d /proc ]; then
+        printf >&2 '%s: %s\n' running "/proc is unavailable"
+        return 72
+    fi
+
+    [ ${1:++} ] || return
+
+    running__f=0
+    case $- in (*f*) set +f; running__f=1; esac
+
+    for running__p in /proc/* /; do # final argument to reset the variables
+        running_cmd= running_pid=${running__p##*/}
+        case ${running_pid} in (*[!0-9]*) continue; esac
+        [ -d "$running__p" ] && [ -O "$running__p" ] || continue
+        read -r running_cmd <"$running__p/cmdline" || :
+        [ ${running_cmd:++} ] || continue
+        case $running_cmd in ($1) break; esac
     done
 
-    # ps -o pid,comm=CMD
-    # argumentless flags accepted by busybox:
-    #   a   d e f       l                   A               T     Z
-    # argumentless flags accepted by coreutils:
-    #   a c d e f g h j l m n r s t u v w x A F H L M N P S T V X Z
+    [ "$running__f" = 0 ] || set -f
 
-    /usr/bin/env ps -f | awk -v cmd=$cmd -v pid=$pid '
-    NR==1{
-        s=index($0,"COMMAND")
-        s=s?s:index($0,"CMD")
-    }
-    NR>1{
-        l=substr($0,s)
-        sub(" .*","",l)
-        sub(".*[/\\\\]","",l)
-        if(pid)printf "%s", $2
-        if(cmd&&pid)printf "\t"
-        if(cmd)printf "%s", l
-        printf "\n"
-    }
-    '
+    if [ ${running_cmd:++} ]; then
+        unset running__f running__p
+        return 0
+    else
+        unset running__f running__p running_cmd running_pid
+        return 1
+    fi
 }
 
-${preload+:} running "$@"
+running_print() {
+    running "$@" && printf '%s\n' "$running_pid" || return
+}
+
+${preload+:} running_print "$@"

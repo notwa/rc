@@ -23,13 +23,10 @@ e() { ### @-
 
     editor="${EDITOR%% *}"
 
-    (running pid cmd | while read -r pid cmd; do
-        if [ "$cmd" = "$editor" ]; then
-            printf '%s (%s)\n' "$editor is already running" "$pid" >&2
-            confirm
-            exit
-        fi
-    done) || return
+    if running "$editor*"; then
+        printf '%s (%s)\n' "$editor is already running" "$running_pid" >&2
+        confirm || return
+    fi
 
     for f; do
         temp="$(readlink -f "$f")" && f="$temp"

@@ -23,7 +23,7 @@ e() { ### @-
 
     editor="${EDITOR%% *}"
 
-    if running "$editor*"; then
+    if running "$editor"; then
         printf '%s (%s)\n' "$editor is already running" "$running_pid" >&2
         confirm || return
     fi

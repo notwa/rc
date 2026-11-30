@@ -21,7 +21,7 @@ e() { ### @-
     [ ${ZSH_VERSION:++} ] && setopt LOCAL_OPTIONS SH_WORD_SPLIT
     local d= f= temp= running= editor= needroot=0
 
-    editor="${EDITOR%% *}"
+    editor=${EDITOR%% *}
 
     if running "$editor"; then
         printf '%s (%s)\n' "$editor is already running" "$running_pid" >&2
@@ -29,9 +29,9 @@ e() { ### @-
     fi
 
     for f; do
-        temp="$(readlink -f "$f")" && f="$temp"
+        temp=$(readlink -f "$f") && f=$temp
 
-        ! [ ${MSYSTEM:++} ] || f="$(cygpath -u "$f")" || continue
+        ! [ ${MSYSTEM:++} ] || f=$(cygpath -u "$f") || continue
 
         # easy: file exists, we have write permissions
         [ -w "$f" ] && continue
@@ -40,24 +40,24 @@ e() { ### @-
         [ -e "$f" ] && { needroot=1; break; }
 
         # hard: file may be in a directory that we can't inspect
-        d="$f"
+        d=$f
         while [ "${d%/*}" != "$d" ]; do
-            d="${d%/*}"
+            d=${d%/*}
             [ -w "$d/" ] && break
             [ -e "$d/" ] && { needroot=1; break; }
         done
-        [ $needroot = 1 ] && break
+        [ "$needroot" = 1 ] && break
 
         # easy: file just doesn't exist
     done
 
-    if [ $needroot = 1 ] && [ ${MSYSTEM:++} ]; then
+    if [ "$needroot" = 1 ] && [ ${MSYSTEM:++} ]; then
         # this pretty much never happens, because permissions are so busted, but...
         printf "NOTE: you need root permissions, but this is Windows." >&2
         printf "      this probably isn't going to work." >&2
         pause
         $EDITOR "$@"
-    elif [ $needroot = 0 ]; then
+    elif [ "$needroot" = 0 ]; then
         $EDITOR "$@"
     else
         sudo -e "$@"

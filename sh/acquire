@@ -86,7 +86,7 @@ __acquire_handle_remote() {
         remote=$commit.tar.gz
         archive="$username!$project-$remote" # quoted for '!'
         pathy=$repo/archive/$remote
-        case "$from" in # alphabetical order
+        case $from in # alphabetical order
         (codeberg)  remote_url="https://codeberg.org/$pathy" ;;
         (github)    remote_url="https://github.com/$pathy" ;;
         (sourcehut) remote_url="https://git.sr.ht/~$pathy" ;;

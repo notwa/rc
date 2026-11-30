@@ -10,13 +10,13 @@
 ### $ 
 ### ```
 
-if [ -n "$ZSH_VERSION" ]; then
+if [ ${ZSH_VERSION:++} ]; then
     pause() {
         [ $# -eq 0 ] || { printf '%s\n' "$0: too many arguments" >&2; return 2; }
         local c=
         read -sk $'?Press any key to continue\n' c
     }
-elif [ -n "$BASH_VERSION" ]; then
+elif [ ${BASH_VERSION:++} ]; then
     pause() {
         [ $# -eq 0 ] || { printf '%s\n' "$0: too many arguments" >&2; return 2; }
         local c=

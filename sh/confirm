@@ -24,7 +24,7 @@
 ###  20 files changed, 406 insertions(+), 29 deletions(-)
 ### ```
 
-if [ -n "$ZSH_VERSION" ]; then
+if [ ${ZSH_VERSION:++} ]; then
     confirm() {
         [ $# -eq 0 ] || { printf '%s\n' "$0: too many arguments" >&2; return 2; }
         local c= ret=
@@ -33,7 +33,7 @@ if [ -n "$ZSH_VERSION" ]; then
         echo >/dev/tty
         return $ret
     }
-elif [ -n "$BASH_VERSION" ]; then
+elif [ ${BASH_VERSION:++} ]; then
     confirm() {
         [ $# -eq 0 ] || { printf '%s\n' "$0: too many arguments" >&2; return 2; }
         local c=

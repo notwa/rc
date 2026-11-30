@@ -26,7 +26,7 @@ running() { ### @- WIP
 
     for running__p in /proc/* /; do # final argument to reset the variables
         running_cmd= running_pid=${running__p##*/}
-        case ${running_pid} in (*[!0-9]*) continue; esac
+        case ${running_pid:--} in (*[!0-9]*) continue; esac
         [ -d "$running__p" ] && [ -O "$running__p" ] || continue
         IFS= read -r -d "" running_cmd <"$running__p/cmdline" || :
         [ ${running_cmd:++} ] || continue
